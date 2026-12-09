@@ -431,7 +431,7 @@
               <div class="step-num"><span class="num-inner">3</span></div>
               <div class="step-info">
                 <div class="step-title">Build Signing String</div>
-                <div class="step-sub">Compose the string to sign: digest + date + x-request-id</div>
+                <div class="step-sub">Compose the string to sign: digest + x-request-id + tpp-redirect-uri</div>
               </div>
               <span class="step-badge b-pending" id="badge-3">Pending</span>
             </div>
@@ -805,9 +805,12 @@
     // Step 3 — Signing string
     updateDot(3, 'active'); setActive(3);
     await delay(mode === 'auto' ? 400 : 80);
-    const signingString = `digest: ${digestHeader}\ndate: ${dateHeader}\nx-request-id: ${requestId}`;
+    // NextGenPSD2 IG 1.3.12, section 12.2: sign digest and x-request-id, plus tpp-redirect-uri
+    // (and psu-id / psu-corporate-id) because the request sends it. No other header may be
+    // signed, so Date is sent but not signed.
+    const signingString = `digest: ${digestHeader}\nx-request-id: ${requestId}\ntpp-redirect-uri: ${redirectUri}`;
     setDone(3, {
-      'Covers':        'digest · date · x-request-id',
+      'Covers':        'digest · x-request-id · tpp-redirect-uri',
       'Signing String': { val: signingString, cls: 'blue' },
     });
     updateDot(3, 'done');
@@ -852,7 +855,7 @@
     await delay(mode === 'auto' ? 400 : 80);
 
     const sigValue       = realSignature || '<RSA-SHA256-SIGNATURE>';
-    const signatureHeader = `keyId="${keyId}", algorithm="rsa-sha256", headers="digest date x-request-id", signature="${sigValue}"`;
+    const signatureHeader = `keyId="${keyId}", algorithm="rsa-sha256", headers="digest x-request-id tpp-redirect-uri", signature="${sigValue}"`;
     const certB64         = hasCert ? pemToBase64Header(pem.cert) : null;
 
     setDone(5, {
@@ -887,7 +890,7 @@
       `  <span class="c-flag">-H</span> <span class="c-key">'Date:</span> <span class="c-val">${esc(dateHeader)}'</span> \\`,
       `  <span class="c-flag">-H</span> <span class="c-key">'X-Request-ID:</span> <span class="c-val">${requestId}'</span> \\`,
       `  <span class="c-flag">-H</span> <span class="c-key">'Digest:</span> <span class="c-val">${esc(digestHeader)}'</span> \\`,
-      `  <span class="c-flag">-H</span> <span class="c-key">'Signature:</span> <span class="c-val">keyId="${esc(keyId)}", algorithm="rsa-sha256", headers="digest date x-request-id", signature="</span><span class="${sigCls}">${esc(sigDisplay)}</span><span class="c-val">"'</span> \\`,
+      `  <span class="c-flag">-H</span> <span class="c-key">'Signature:</span> <span class="c-val">keyId="${esc(keyId)}", algorithm="rsa-sha256", headers="digest x-request-id tpp-redirect-uri", signature="</span><span class="${sigCls}">${esc(sigDisplay)}</span><span class="c-val">"'</span> \\`,
       `  <span class="c-flag">-H</span> <span class="c-key">'TPP-Signature-Certificate:</span> <span class="${certCls}">${esc(certDisplay)}</span><span class="c-val">'</span> \\`,
       `  <span class="c-flag">-H</span> <span class="c-key">'PSU-Device-ID:</span> <span class="c-val">${esc(deviceId)}'</span> \\`,
       `  <span class="c-flag">-H</span> <span class="c-key">'PSU-Device-Name:</span> <span class="c-val">${esc(deviceName)}'</span> \\`,
@@ -1048,7 +1051,7 @@
               { key: 'Date',                      value: dateHeader },
               { key: 'X-Request-ID',              value: requestId },
               { key: 'Digest',                    value: digestHeader },
-              { key: 'Signature',                 value: `keyId="${keyId}", algorithm="rsa-sha256", headers="digest date x-request-id", signature="${sigDisplay}"` },
+              { key: 'Signature',                 value: `keyId="${keyId}", algorithm="rsa-sha256", headers="digest x-request-id tpp-redirect-uri", signature="${sigDisplay}"` },
               { key: 'TPP-Signature-Certificate', value: certDisplay },
               { key: 'PSU-Device-ID',             value: deviceId },
               { key: 'PSU-Device-Name',           value: deviceName },
@@ -1097,7 +1100,7 @@ Content-Type: application/json
 Date: ${dateHeader}
 X-Request-ID: ${requestId}
 Digest: ${digestHeader}
-Signature: keyId="${keyId}", algorithm="rsa-sha256", headers="digest date x-request-id", signature="${sigDisplay}"
+Signature: keyId="${keyId}", algorithm="rsa-sha256", headers="digest x-request-id tpp-redirect-uri", signature="${sigDisplay}"
 TPP-Signature-Certificate: ${certDisplay}
 PSU-Device-ID: ${deviceId}
 PSU-Device-Name: ${deviceName}
@@ -1176,8 +1179,8 @@ BODY_DIGEST=$(printf '%s' "$BODY" | openssl dgst -sha256 -binary | openssl base6
 
 # ── Signing string ────────────────────────────────────────────────────────────
 SIGNING_STRING="digest: SHA-256=\${BODY_DIGEST}
-date: \${DATE}
-x-request-id: \${XRID}"
+x-request-id: \${XRID}
+tpp-redirect-uri: \${REDIRECT_URI}"
 
 # ── RSA-SHA256 signature ──────────────────────────────────────────────────────
 SIGNATURE=$(printf '%s' "$SIGNING_STRING" \\
@@ -1193,7 +1196,7 @@ curl -i -X POST "$ENDPOINT" \\
   -H "Date: \${DATE}" \\
   -H "X-Request-ID: \${XRID}" \\
   -H "Digest: SHA-256=\${BODY_DIGEST}" \\
-  -H "Signature: keyId=\\"\${KEY_ID}\\", algorithm=\\"rsa-sha256\\", headers=\\"digest date x-request-id\\", signature=\\"\${SIGNATURE}\\"" \\
+  -H "Signature: keyId=\\"\${KEY_ID}\\", algorithm=\\"rsa-sha256\\", headers=\\"digest x-request-id tpp-redirect-uri\\", signature=\\"\${SIGNATURE}\\"" \\
   -H "TPP-Signature-Certificate: \${CERT_B64}" \\
   -H "PSU-Device-ID: \${DEVICE_ID}" \\
   -H "PSU-Device-Name: \${DEVICE_NAME}" \\
@@ -1276,7 +1279,7 @@ static async Task SendConsentRequest()
     var digestHeader = $"SHA-256={bodyDigest}";
 
     // ── Signing string (same field order as the Signature header 'headers' param)
-    var signingString = $"digest: {digestHeader}\\ndate: {date}\\nx-request-id: {requestId}";
+    var signingString = $"digest: {digestHeader}\\nx-request-id: {requestId}\\ntpp-redirect-uri: {RedirectUri}";
 
     // ── RSA-SHA256 signature ──────────────────────────────────────────────────
     using var rsa = RSA.Create();
@@ -1291,7 +1294,7 @@ static async Task SendConsentRequest()
     // ── Assemble Signature header ─────────────────────────────────────────────
     var signatureHeader =
         $"keyId=\\"{KeyId}\\", algorithm=\\"rsa-sha256\\", " +
-        $"headers=\\"digest date x-request-id\\", signature=\\"{signature}\\"";
+        $"headers=\\"digest x-request-id tpp-redirect-uri\\", signature=\\"{signature}\\"";
 
     // ── Send ──────────────────────────────────────────────────────────────────
     using var client = new HttpClient();

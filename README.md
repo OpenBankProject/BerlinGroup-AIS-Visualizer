@@ -10,7 +10,7 @@ Walks through the full TPP → ASPSP consent request flow:
 
 1. **Generate Request Identity** — UUID + Date header
 2. **Compute Body Digest** — real SHA-256 via Web Crypto API
-3. **Build Signing String** — `digest · date · x-request-id`
+3. **Build Signing String** — `digest · x-request-id · tpp-redirect-uri` (Date is sent but not signed, per NextGenPSD2 IG 1.3.12 section 12.2)
 4. **Sign with RSA-SHA256** — real PKCS#1 v1.5 signature via Web Crypto (when key is loaded)
 5. **Assemble Headers** — Signature, Digest, TPP-Certificate, PSU headers
 
